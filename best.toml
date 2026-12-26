@@ -63,6 +63,7 @@ recipes = ["qwen4-35b-a3b-iq3xxs-llamacpp-cuda-arm64", "inkling-2-mini-iq3s-llam
 voice_brains = ["qwen4-35b-a3b-iq3xxs-llamacpp-cuda-arm64", "inkling-2-mini-iq3s-llamacpp-cuda-arm64"]
 images = ["flux2-klein-4b-sdcpp-cuda", "z-image-turbo-sdcpp-cuda"]
 music = ["ace-step-1.5-turbo-acestep-cuda"]
+upscalers = ["realesrgan-x4plus-nvidia"]
 # The multilingual Voice runtimes fit within 7 GiB RAM and 4 GiB GPU memory.
 [class.voice]
 ar = ["whisper-turbo-ar-cuda-voice"]

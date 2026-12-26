@@ -9,6 +9,10 @@ download_gib = 0.03
 gpu = "nvidia-rtx5090-laptop"
 measured = "measurements/realesrgan-x4plus-nvidia-rtx5090-laptop.toml"
 
+[[hardware]]
+gpu = "nvidia-n1x"
+measured = "measurements/realesrgan-x4plus-nvidia-n1x.toml"
+
 [[artifacts]]
 repo = "edgetools/realesrgan"
 revision = "b8b8b5de432a09da4ef74279243dcdd66c82d484"
@@ -21,6 +25,11 @@ model = "."
 # 4 GiB host RAM covers full 16384px RGBA output buffers, /tmp tmpfs, and ImageMagick resize.
 [[variant]]
 peak_ram_gib = 4
+peak_gpu_gib = 6
+
+# Unified-memory NVIDIA platforms (GB10 / N1x) share system RAM with the GPU.
+[[variant]]
+peak_ram_gib = 8
 peak_gpu_gib = 6
 
 [server]
