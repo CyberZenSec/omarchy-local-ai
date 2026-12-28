@@ -1,0 +1,70 @@
+# The voice server with its transcriber on the Snapdragon X1's Hexagon NPU (arm64), on the
+# llamacpp-hexagon image. Runs NVIDIA Parakeet TDT 0.6B v3 through whisper.cpp's parakeet engine on
+# HTP0 via libggml-hexagon and libggml-htp-v73. Speech (Kokoro-82M), voice activity and turn
+# detection stay on the CPU, as in voice-lite.
+#
+# Pin BASE to the ghcr.io digest published when omacom/omarchy-local-ai#246 lands.
+ARG BASE=ghcr.io/omacom/omarchy-local-ai/llamacpp-hexagon@sha256:0000000000000000000000000000000000000000000000000000000000000000
+ARG BUILD=voice-npu-hexagon-1
+
+FROM --platform=linux/arm64 ${BASE} AS build
+ARG WHISPER_COMMIT=45acbbae461c975622bdb6093176b6ddabd1b9ff
+# Matches images/llamacpp-hexagon/Containerfile so ggml headers match /usr/local/lib/libggml.so.
+ARG LLAMA_COMMIT=d50776f4637784862e6dc3cffbd3b89f8cf9232c
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends g++ git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN git init /whisper \
+ && git -C /whisper remote add origin https://github.com/ggml-org/whisper.cpp \
+ && git -C /whisper fetch --depth 1 origin "$WHISPER_COMMIT" \
+ && git -C /whisper checkout --quiet FETCH_HEAD \
+ && git init /llama \
+ && git -C /llama remote add origin https://github.com/ggml-org/llama.cpp \
+ && git -C /llama fetch --depth 1 --filter=blob:none origin "$LLAMA_COMMIT" \
+ && git -C /llama sparse-checkout set ggml/include \
+ && git -C /llama checkout --quiet FETCH_HEAD
+COPY voice-npu-hexagon/patches/ /patches/
+RUN for patch in /patches/*.patch; do git -C /whisper apply "$patch" || exit 1; done
+COPY voice-npu-hexagon/parakeet-server.cpp /src/parakeet-server.cpp
+RUN mkdir -p /out/lib /out/bin /out/licenses/whisper.cpp \
+ && g++ -std=c++11 -O3 -fPIC -shared -DPARAKEET_SHARED -DPARAKEET_BUILD -DPARAKEET_VERSION=\"1.9.6\" \
+      /whisper/src/parakeet.cpp -I/whisper/include -I/whisper/src -I/llama/ggml/include \
+      -L/usr/local/lib -Wl,-rpath,/usr/local/lib \
+      -lggml -lggml-base -lpthread \
+      -Wl,-soname,libparakeet.so.1 -o /out/lib/libparakeet.so.1 \
+ && ln -sf libparakeet.so.1 /out/lib/libparakeet.so \
+ && g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
+      /src/parakeet-server.cpp -I/whisper/include -I/whisper/src -I/llama/ggml/include \
+      -L/out/lib -L/usr/local/lib -Wl,-rpath,/usr/local/lib \
+      -lparakeet -lggml -lggml-base -lpthread \
+      -o /out/bin/parakeet-server \
+ && strip --strip-unneeded /out/lib/libparakeet.so.1 /out/bin/parakeet-server \
+ && install -Dm644 /whisper/LICENSE /out/licenses/whisper.cpp/LICENSE
+
+FROM --platform=linux/arm64 ${BASE}
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv espeak-ng \
+ && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/venv \
+ && /opt/venv/bin/pip install --no-cache-dir sherpa-onnx==2.0.3 onnxruntime==1.32.0 numpy==2.4.6
+COPY --from=build /out/lib/ /usr/local/lib/
+COPY --from=build /out/bin/parakeet-server /usr/local/bin/parakeet-server
+COPY --from=build /out/licenses/ /usr/share/licenses/
+RUN ldconfig \
+ && ln -sfn /vendor/dsp/cdsp /usr/lib/dsp
+COPY --chmod=0755 voice-lite/voice-server /usr/bin/voice-server
+COPY voice-lite/voice_npu.py /usr/bin/voice_npu.py
+
+# Inherit LD_LIBRARY_PATH, DSPQUEUE_QUEUE_MONITOR=2 and GGML_HEXAGON_OPPOLL=0 from llamacpp-hexagon.
+# OPFUSION=0 avoids fused-op regressions in Parakeet's Conformer encoder on HTP v73.
+ENV PATH="/opt/venv/bin:$PATH" \
+    DSP_LIBRARY_PATH="/usr/local/lib;/vendor/dsp/cdsp;/vendor/dsp" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    GGML_HEXAGON_OPFUSION=0
+LABEL org.opencontainers.image.source="https://github.com/omacom/omarchy-local-ai"
+LABEL org.opencontainers.image.version="voice-npu-hexagon-1"
+LABEL org.opencontainers.image.description="Voice server with Parakeet TDT 0.6B v3 on the Snapdragon X1 Hexagon NPU, for omarchy-local-ai"
+LABEL org.opencontainers.image.licenses="MIT AND BSD-3-Clause"
+EXPOSE 8086
+CMD ["voice-server", "--host", "0.0.0.0", "--port", "8086", "--models", "/models", "--stt", "hexagon"]

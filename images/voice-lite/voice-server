@@ -109,7 +109,7 @@ MAX_INFERENCE_CONCURRENCY = 8
 HEADER_TIMEOUT_SECONDS = 5
 REQUEST_TIMEOUT_SECONDS = 30
 KOKORO_MAX_TOKENS = 480
-NPU_BACKENDS = {"hexengine": "HexEngine", "fastflowlm": "FastFlowLM", "openvino": "ParakeetOpenVINO"}
+NPU_BACKENDS = {"hexengine": "HexEngine", "fastflowlm": "FastFlowLM", "openvino": "ParakeetOpenVINO", "hexagon": "ParakeetHexagon"}
 KOKORO_CJK_LANGUAGES = frozenset({"ja", "zh-cn", "zh-tw"})
 
 # Split clause punctuation while keeping numeric punctuation (3.14, 1,000, 10:30) and common abbreviations intact.

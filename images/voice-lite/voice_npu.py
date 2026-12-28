@@ -1,4 +1,4 @@
-"""Speech recognition on the NPU of Snapdragon X2 (HexEngine), AMD (FastFlowLM) and Intel (OpenVINO) machines."""
+"""Speech recognition on the NPU of Snapdragon X1 (Hexagon), Snapdragon X2 (HexEngine), AMD (FastFlowLM) and Intel (OpenVINO) machines."""
 
 import atexit
 import http.client
@@ -161,6 +161,23 @@ class FastFlowLM(NpuServer):
     self._start(
       ["flm", "serve", "-a", self.model, "--host", "127.0.0.1", "--port", str(PORT)],
       {"HOME": "/tmp", "FLM_MODEL_PATH": str(directory.resolve())},
+    )
+
+
+class ParakeetHexagon(NpuServer):
+  name = "parakeet-server"
+  model = "parakeet-tdt-0.6b-v3"
+  health = "/health"
+
+  def __init__(self, directory: Path, language: str) -> None:
+    # Parakeet hears which language it is, but doesn't tell.
+    super().__init__(directory, "")
+    weights = next((path for path in sorted(directory.glob("*.bin")) if path.is_file()), None)
+    if weights is None:
+      raise FileNotFoundError(f"No Parakeet .bin weights found in {directory}")
+    self._start(
+      ["parakeet-server", "--model", str(weights), "--host", "127.0.0.1", "--port", str(PORT)],
+      {},
     )
 
 
