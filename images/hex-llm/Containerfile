@@ -1,6 +1,6 @@
-# hex-llm v2 on the Hexagon v73 NPU of Snapdragon X1 laptops (arm64), for omarchy-local-ai.
+# hex-llm v2 on Qualcomm Hexagon (v73/v79/v81) NPUs of Snapdragon X1 & X2 laptops (arm64), for omarchy-local-ai.
 # Builds 100% from source (zero prebuilt binary blobs, zero Qualcomm QAIRT/QNN SDK):
-#   - Stage 1 (skel): compiles the 158 KB bare-metal Hexagon v73 HMX+HVX skel (libhexrt_llm_skel.so)
+#   - Stage 1 (skel): compiles the bare-metal Hexagon HMX+HVX skels (v73, v79, v81)
 #     using the pinned Snapdragon toolchain image.
 #   - Stage 2 (fastrpc): builds Qualcomm FastRPC 1.0.10 from source (pinned SHA-256).
 #   - Stage 3 (build-host): builds hex-llm + libhexrt_core natively on arm64 and runs CTest unit tests.
@@ -9,8 +9,8 @@
 
 ARG TOOLCHAIN=ghcr.io/snapdragon-toolchain/arm64-linux@sha256:1cd251b4a1b1b62bafd52857b948daf3d41064934adbd01ab9fa6f0760d69456
 ARG BASE=docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
-ARG BUILD=0.3.0
-ARG COMMIT=4a0adf23ab02b26f3bbbb0697e3ad4fc529bf851
+ARG BUILD=0.4.0
+ARG COMMIT=f622e724edff4e287cd0833d70b1fbb8ba25bcc2
 
 FROM --platform=linux/amd64 ${TOOLCHAIN} AS skel
 ARG COMMIT
@@ -19,7 +19,7 @@ RUN git init /src \
  && git -C /src fetch --depth 1 origin "${COMMIT}" \
  && git -C /src checkout --quiet FETCH_HEAD \
  && HEXAGON_TOOLS_ROOT="${HEXAGON_TOOLS_ROOT:-$(find "${HEXAGON_SDK_ROOT}/tools/HEXAGON_Tools" -maxdepth 2 -name Tools -type d | head -1)}" \
-    ROOT=/src OUT_DIR=/out/skel /src/skel/build_skel.sh \
+    HEXRT_EXTRA_ARCHS="v79 v81" ROOT=/src OUT_DIR=/out/skel /src/skel/build_skel.sh \
  && test -s /out/skel/libhexrt_llm_skel.so
 
 FROM --platform=linux/arm64 ${BASE} AS fastrpc
@@ -76,7 +76,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
 COPY --from=fastrpc /out/usr/local/lib/libcdsprpc.so* /out/usr/local/lib/libcdsp_default_listener.so* /usr/local/lib/
 COPY --from=fastrpc /out/usr/share/licenses/fastrpc/ /usr/share/licenses/fastrpc/
 COPY --from=build-host /out/ /
-COPY --from=skel /out/skel/libhexrt_llm_skel.so /usr/local/share/hexrt/libhexrt_llm_skel.so
+COPY --from=skel /out/skel/libhexrt_llm_skel*.so /usr/local/share/hexrt/
 RUN ldconfig \
  && ln -sf /vendor/dsp/cdsp /usr/lib/dsp
 
